@@ -55,6 +55,10 @@ import {
   defaultSquareStyle,
 } from './defaults.js';
 import { RightClickCancelSensor } from './RightClickCancelSensor.js';
+import {
+  createSquareStylesStore,
+  type SquareStylesStore,
+} from './squareStylesStore.js';
 
 type Defined<T> = T extends undefined ? never : T;
 
@@ -159,6 +163,7 @@ export const ChessboardSettingsContext = createContext<{
   settings: Settings;
   liveRef: React.RefObject<LiveState>;
   dragStarts: React.RefObject<number>;
+  squareStylesStore: SquareStylesStore;
 } | null>(null);
 export const ChessboardLiveContext = createContext<LiveState | null>(null);
 export const ChessboardSquareStylesContext = createContext<
@@ -848,6 +853,13 @@ export function ChessboardProvider({
     useSensor(MouseSensor),
   );
 
+  const [squareStylesStore] = useState(() =>
+    createSquareStylesStore(squareStyles),
+  );
+  useLayoutEffect(() => {
+    squareStylesStore.setStyles(squareStyles);
+  }, [squareStylesStore, squareStyles]);
+
   const settingsContext = useMemo(
     () => ({
       settings: {
@@ -902,6 +914,7 @@ export function ChessboardProvider({
       },
       liveRef,
       dragStarts,
+      squareStylesStore,
     }),
     [
       id,
@@ -939,6 +952,7 @@ export function ChessboardProvider({
       setNewArrowOverSquareWithModifiers,
       drawArrow,
       clearArrows,
+      squareStylesStore,
     ],
   );
   const [canDragPieceStore] = useState(() =>

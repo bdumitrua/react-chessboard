@@ -1,4 +1,12 @@
-import { memo, use, useEffect, useRef, useState } from 'react';
+import {
+  memo,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import {
   ChessboardLiveContext,
@@ -23,7 +31,6 @@ export type SquareProps = SquareDataType & {
   isOver: boolean;
   pieceType?: string;
   rendererPiece?: PieceDataType;
-  customSquareStyle?: React.CSSProperties;
   ghost: boolean;
   moveTo?: string;
 };
@@ -34,7 +41,6 @@ export const Square = memo(function Square({
   isOver,
   pieceType,
   rendererPiece,
-  customSquareStyle,
   ghost,
   moveTo,
 }: SquareProps) {
@@ -42,7 +48,18 @@ export const Square = memo(function Square({
   const [isDrawingArrow, setIsDrawingArrow] = useState(false);
   const touchStartDrags = useRef<number | null>(null);
 
-  const { settings, liveRef, dragStarts } = use(ChessboardSettingsContext)!;
+  const { settings, liveRef, dragStarts, squareStylesStore } = use(
+    ChessboardSettingsContext,
+  )!;
+  const subscribeToStyle = useCallback(
+    (listener: () => void) => squareStylesStore.subscribe(squareId, listener),
+    [squareStylesStore, squareId],
+  );
+  const customSquareStyle = useSyncExternalStore(
+    subscribeToStyle,
+    () => squareStylesStore.get(squareId),
+    () => squareStylesStore.getInitial(squareId),
+  );
   const {
     id,
     allowDrawingArrows,
