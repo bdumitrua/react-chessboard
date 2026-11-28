@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
 import {
@@ -154,8 +155,10 @@ type ArrowState = Pick<
   | 'newArrowOverSquare'
 >;
 type LiveState = PositionState & DraggingState & ArrowState;
-type DragRules = Pick<ContextType, 'allowDragging' | 'canDragPiece'>;
-type Settings = Omit<ContextType, keyof LiveState | keyof DragRules>;
+type Settings = Omit<
+  ContextType,
+  keyof LiveState | 'allowDragging' | 'canDragPiece' | 'squareStyles'
+>;
 
 export const ChessboardSettingsContext = createContext<{
   settings: Settings;
@@ -171,14 +174,25 @@ export const ChessboardDraggingContext = createContext<DraggingState | null>(
   null,
 );
 export const ChessboardArrowContext = createContext<ArrowState | null>(null);
-export const ChessboardDragContext = createContext<DragRules | null>(null);
+export const ChessboardSquareStylesContext = createContext<
+  ContextType['squareStyles'] | null
+>(null);
+const ChessboardDragContext = createContext<{
+  allowDragging: ContextType['allowDragging'];
+  canDragPieceStore: ReturnType<typeof createCanDragPieceStore>;
+} | null>(null);
+// Consumers of the public hook can evaluate the predicate during render.
+const ChessboardCanDragPieceContext =
+  createContext<ContextType['canDragPiece']>(undefined);
 
 export const useChessboardContext = () => {
   const settings = use(ChessboardSettingsContext)?.settings;
   const positionState = use(ChessboardPositionContext);
   const draggingState = use(ChessboardDraggingContext);
   const arrowState = use(ChessboardArrowContext);
-  const dragRules = use(ChessboardDragContext);
+  const allowDragging = use(ChessboardDragContext)?.allowDragging;
+  const canDragPiece = use(ChessboardCanDragPieceContext);
+  const squareStyles = use(ChessboardSquareStylesContext);
 
   return useMemo(() => {
     if (
@@ -186,7 +200,8 @@ export const useChessboardContext = () => {
       !positionState ||
       !draggingState ||
       !arrowState ||
-      !dragRules
+      allowDragging === undefined ||
+      !squareStyles
     ) {
       return null;
     }
@@ -196,16 +211,70 @@ export const useChessboardContext = () => {
       ...positionState,
       ...draggingState,
       ...arrowState,
-      ...dragRules,
+      allowDragging,
+      canDragPiece,
+      squareStyles,
     };
   }, [
     settings,
     positionState,
     draggingState,
     arrowState,
-    dragRules,
+    allowDragging,
+    canDragPiece,
+    squareStyles,
   ]) as ContextType;
 };
+
+// Inline handlers used to invalidate every square through the settings context.
+function useLatestHandler<Args extends unknown[]>(
+  handler: ((...args: Args) => void) | undefined,
+) {
+  const handlerRef = useRef(handler);
+  useLayoutEffect(() => {
+    handlerRef.current = handler;
+  }, [handler]);
+
+  const callHandler = useCallback((...args: Args) => {
+    const current = handlerRef.current;
+    current?.(...args);
+  }, []);
+  return handler ? callHandler : undefined;
+}
+
+function createCanDragPieceStore(predicate: ChessboardOptions['canDragPiece']) {
+  const listeners = new Set<() => void>();
+
+  return {
+    canDragPiece: (piece: PieceHandlerArgs) => predicate?.(piece) ?? true,
+    setPredicate(next: ChessboardOptions['canDragPiece']) {
+      if (predicate === next) {
+        return;
+      }
+      predicate = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export function useCanDragPiece(piece: PieceHandlerArgs) {
+  const { allowDragging, canDragPieceStore } = use(ChessboardDragContext)!;
+  // Compare the result per piece so new predicates can change drag permission
+  // without re-rendering pieces whose permission stayed the same.
+  const getSnapshot = () =>
+    allowDragging && canDragPieceStore.canDragPiece(piece);
+  return useSyncExternalStore(
+    canDragPieceStore.subscribe,
+    getSnapshot,
+    getSnapshot,
+  );
+}
 
 // Pointer-based detection for mouse and touch, rectangle intersection for keyboards.
 function collisionDetection(args: Parameters<typeof pointerWithin>[0]) {
@@ -341,20 +410,24 @@ export function ChessboardProvider({
     clearArrowsOnPositionChange = true,
 
     // handlers
-    canDragPiece,
-    onArrowsChange,
-    onMouseOutSquare,
-    onMouseOverSquare,
-    onPieceClick,
-    onPieceDrag,
-    onPieceDragCancel,
-    onPieceDrop,
-    onSquareClick,
-    onSquareMouseDown,
-    onSquareMouseUp,
-    onSquareRightClick,
+    canDragPiece: canDragPieceOption,
+
+    // A new renderer can change the rendered content of every square.
     squareRenderer,
   } = options || {};
+
+  const optionsRef = useRef(options);
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
+
+  const onMouseOutSquare = useLatestHandler(options?.onMouseOutSquare);
+  const onMouseOverSquare = useLatestHandler(options?.onMouseOverSquare);
+  const onPieceClick = useLatestHandler(options?.onPieceClick);
+  const onSquareClick = useLatestHandler(options?.onSquareClick);
+  const onSquareMouseDown = useLatestHandler(options?.onSquareMouseDown);
+  const onSquareMouseUp = useLatestHandler(options?.onSquareMouseUp);
+  const onSquareRightClick = useLatestHandler(options?.onSquareRightClick);
 
   const boardStyle = useMemo(
     () =>
@@ -583,6 +656,7 @@ export function ChessboardProvider({
 
   // if the arrows change, call the onArrowsChange callback
   useEffect(() => {
+    const onArrowsChange = optionsRef.current?.onArrowsChange;
     onArrowsChange?.({ arrows: internalArrows });
   }, [internalArrows]);
 
@@ -722,58 +796,59 @@ export function ChessboardProvider({
 
   const handleDragCancel = useCallback(() => {
     setDraggingPiece(null);
+    const onPieceDragCancel = optionsRef.current?.onPieceDragCancel;
     onPieceDragCancel?.();
-  }, [onPieceDragCancel]);
+  }, []);
 
-  const handleDragEnd = useCallback(
-    function handleDragEnd(event: DragEndEvent) {
-      const { draggingPiece } = liveRef.current;
-      if (!draggingPiece) {
-        return;
-      }
+  const handleDragEnd = useCallback(function handleDragEnd(
+    event: DragEndEvent,
+  ) {
+    const { draggingPiece } = liveRef.current;
+    if (!draggingPiece) {
+      return;
+    }
 
-      const dropSquare = event.over?.id.toString();
+    const dropSquare = event.over?.id.toString();
+    const onPieceDrop = optionsRef.current?.onPieceDrop;
 
-      // dropped outside of droppable area (e.g. off board)
-      if (!dropSquare) {
-        const isDropValid = onPieceDrop?.({
-          piece: draggingPiece,
+    // dropped outside of droppable area (e.g. off board)
+    if (!dropSquare) {
+      const isDropValid = onPieceDrop?.({
+        piece: draggingPiece,
+        sourceSquare: draggingPiece.position,
+        targetSquare: null,
+      });
+
+      // set as manually dropped piece so that no animation is shown
+      if (isDropValid) {
+        setManuallyDroppedPieceAndSquare({
+          piece: draggingPiece.pieceType,
           sourceSquare: draggingPiece.position,
-          targetSquare: null,
+          targetSquare: '',
         });
-
-        // set as manually dropped piece so that no animation is shown
-        if (isDropValid) {
-          setManuallyDroppedPieceAndSquare({
-            piece: draggingPiece.pieceType,
-            sourceSquare: draggingPiece.position,
-            targetSquare: '',
-          });
-        }
-        setDraggingPiece(null);
-        return;
       }
+      setDraggingPiece(null);
+      return;
+    }
 
-      if (event.over) {
-        const isDropValid = onPieceDrop?.({
-          piece: draggingPiece,
+    if (event.over) {
+      const isDropValid = onPieceDrop?.({
+        piece: draggingPiece,
+        sourceSquare: draggingPiece.position,
+        targetSquare: dropSquare,
+      });
+
+      // if the drop is valid, set the manually dropped piece and square
+      if (isDropValid) {
+        setManuallyDroppedPieceAndSquare({
+          piece: draggingPiece.pieceType,
           sourceSquare: draggingPiece.position,
           targetSquare: dropSquare,
         });
-
-        // if the drop is valid, set the manually dropped piece and square
-        if (isDropValid) {
-          setManuallyDroppedPieceAndSquare({
-            piece: draggingPiece.pieceType,
-            sourceSquare: draggingPiece.position,
-            targetSquare: dropSquare,
-          });
-        }
-        setDraggingPiece(null);
       }
-    },
-    [onPieceDrop],
-  );
+      setDraggingPiece(null);
+    }
+  }, []);
 
   const handleDragStart = useCallback(
     // active.id is the id of the piece being dragged
@@ -783,6 +858,7 @@ export function ChessboardProvider({
       // the id is either the position of the piece on the board if it's on the board (e.g. "a1", "b2", etc.), or the type of the piece if it's a spare piece (e.g. "wP", "bN", etc.)
       const isSparePiece = active.data.current?.isSparePiece;
 
+      const onPieceDrag = optionsRef.current?.onPieceDrag;
       onPieceDrag?.({
         isSparePiece,
         piece: isSparePiece
@@ -802,7 +878,7 @@ export function ChessboardProvider({
       });
       return;
     },
-    [onPieceDrag],
+    [],
   );
 
   const pointerSensorOptions = useMemo(
@@ -835,7 +911,6 @@ export function ChessboardProvider({
 
         boardStyle,
         squareStyle,
-        squareStyles,
         darkSquareStyle,
         lightSquareStyle,
         dropSquareStyle,
@@ -883,7 +958,6 @@ export function ChessboardProvider({
       chessboardColumns,
       boardStyle,
       squareStyle,
-      squareStyles,
       darkSquareStyle,
       lightSquareStyle,
       dropSquareStyle,
@@ -912,34 +986,40 @@ export function ChessboardProvider({
       clearArrows,
     ],
   );
-  const stableDragRules = useMemo(
-    () => ({ allowDragging, canDragPiece }),
-    [allowDragging, canDragPiece],
+  const [canDragPieceStore] = useState(() =>
+    createCanDragPieceStore(canDragPieceOption),
   );
-  // canDragPiece can read any state, such as whose turn it is, even when the
-  // function stays the same. With one, pieces check it on every board render,
-  // as they did before; without one, moves do not re-render pieces for it.
-  const dragRules = canDragPiece
-    ? { allowDragging, canDragPiece }
-    : stableDragRules;
+  useLayoutEffect(() => {
+    canDragPieceStore.setPredicate(canDragPieceOption);
+  }, [canDragPieceStore, canDragPieceOption]);
+  const dragContext = useMemo(
+    () => ({ allowDragging, canDragPieceStore }),
+    [allowDragging, canDragPieceStore],
+  );
   return (
     <ChessboardSettingsContext.Provider value={settingsContext}>
       <ChessboardPositionContext.Provider value={positionState}>
         <ChessboardDraggingContext.Provider value={draggingState}>
           <ChessboardArrowContext.Provider value={arrowState}>
-            <ChessboardDragContext.Provider value={dragRules}>
-              <DndContext
-                autoScroll={allowAutoScroll}
-                collisionDetection={collisionDetection}
-                onDragStart={handleDragStart}
-                onDragEnd={handleDragEnd}
-                onDragCancel={handleDragCancel}
-                sensors={sensors}
-                id={dndId}
+            <ChessboardSquareStylesContext.Provider value={squareStyles}>
+              <ChessboardCanDragPieceContext.Provider
+                value={canDragPieceOption}
               >
-                {children}
-              </DndContext>
-            </ChessboardDragContext.Provider>
+                <ChessboardDragContext.Provider value={dragContext}>
+                  <DndContext
+                    autoScroll={allowAutoScroll}
+                    collisionDetection={collisionDetection}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
+                    onDragCancel={handleDragCancel}
+                    sensors={sensors}
+                    id={dndId}
+                  >
+                    {children}
+                  </DndContext>
+                </ChessboardDragContext.Provider>
+              </ChessboardCanDragPieceContext.Provider>
+            </ChessboardSquareStylesContext.Provider>
           </ChessboardArrowContext.Provider>
         </ChessboardDraggingContext.Provider>
       </ChessboardPositionContext.Provider>

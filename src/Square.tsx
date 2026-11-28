@@ -23,6 +23,7 @@ import { columnIndexToChessColumn, isTouchEndWithinSquare } from './utils.js';
 export type SquareProps = SquareDataType & {
   isOver: boolean;
   pieceType?: string;
+  customSquareStyle?: React.CSSProperties;
   ghost: boolean;
   moveTo?: string;
 };
@@ -32,6 +33,7 @@ export const Square = memo(function Square({
   isLightSquare,
   isOver,
   pieceType,
+  customSquareStyle,
   ghost,
   moveTo,
 }: SquareProps) {
@@ -47,7 +49,6 @@ export const Square = memo(function Square({
     chessboardColumns,
     chessboardRows,
     squareStyle,
-    squareStyles,
     darkSquareStyle,
     lightSquareStyle,
     dropSquareStyle,
@@ -322,7 +323,7 @@ export const Square = memo(function Square({
           style={{
             width: '100%',
             height: '100%',
-            ...squareStyles[squareId],
+            ...customSquareStyle,
           }}
         >
           {children}

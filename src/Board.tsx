@@ -9,6 +9,7 @@ import {
   ChessboardDraggingContext,
   ChessboardPositionContext,
   ChessboardSettingsContext,
+  ChessboardSquareStylesContext,
 } from './ChessboardProvider.js';
 import { defaultBoardStyle } from './defaults.js';
 import { preventDragOffBoard } from './modifiers.js';
@@ -21,6 +22,7 @@ export const Board = memo(function Board() {
     ChessboardPositionContext,
   )!;
   const { draggingPiece } = use(ChessboardDraggingContext)!;
+  const squareStyles = use(ChessboardSquareStylesContext)!;
 
   return (
     <>
@@ -33,6 +35,7 @@ export const Board = memo(function Board() {
             <Droppable
               key={square.squareId}
               {...square}
+              customSquareStyle={squareStyles[square.squareId]}
               pieceType={currentPosition[square.squareId]?.pieceType}
               ghost={draggingPiece?.position === square.squareId}
               moveTo={positionDifferences[square.squareId]}
