@@ -1,6 +1,6 @@
-import { DragOverlay } from '@dnd-kit/core';
+import { DragOverlay, useDndContext } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
-import { memo, use } from 'react';
+import { memo, use, useLayoutEffect, useState } from 'react';
 
 import { Arrows } from './Arrows.js';
 import { Droppable } from './Droppable.js';
@@ -10,7 +10,19 @@ import {
   ChessboardSettingsContext,
 } from './ChessboardProvider.js';
 import { defaultBoardStyle } from './defaults.js';
+import { createDragOverStore, type DragOverStore } from './dragOverStore.js';
 import { preventDragOffBoard } from './modifiers.js';
+
+function TrackDragOver({ store }: { store: DragOverStore }) {
+  const { over } = useDndContext();
+  const overId = over?.id ?? null;
+
+  useLayoutEffect(() => {
+    store.setOver(overId);
+  }, [store, overId]);
+
+  return null;
+}
 
 export const Board = memo(function Board() {
   const {
@@ -24,9 +36,11 @@ export const Board = memo(function Board() {
   const { currentPosition, draggingPiece, positionDifferences } = use(
     ChessboardLiveContext,
   )!;
+  const [dragOverStore] = useState(createDragOverStore);
 
   return (
     <>
+      <TrackDragOver store={dragOverStore} />
       <div
         id={`${id}-board`}
         style={{ ...defaultBoardStyle(chessboardColumns), ...boardStyle }}
@@ -39,6 +53,7 @@ export const Board = memo(function Board() {
               <Droppable
                 key={square.squareId}
                 {...square}
+                dragOverStore={dragOverStore}
                 pieceType={piece?.pieceType}
                 rendererPiece={squareRenderer ? piece : undefined}
                 ghost={draggingPiece?.position === square.squareId}

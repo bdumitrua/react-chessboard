@@ -19,7 +19,11 @@ const scenarios = {
 };
 
 type Scenario = keyof typeof scenarios;
-type Measurement = { commits: number; actualDuration: number };
+type Measurement = {
+  commits: number;
+  actualDuration: number;
+  peakSquareRenders?: number;
+};
 type Point = { x: number; y: number };
 
 // Kasparov–Topalov, Wijk aan Zee 1999, the first 30 moves.
@@ -85,7 +89,7 @@ function dispatchDragEvent(
 
 async function dragAcrossBoard(
   board: HTMLElement,
-  step: (change: () => void) => Promise<void>,
+  step: (change: () => void, targetSquare?: string) => Promise<void>,
 ) {
   const [source, ...targets] = dragPath.map((square) => {
     const cell = board.querySelector(`[data-square="${square}"]`);
@@ -107,9 +111,12 @@ async function dragAcrossBoard(
     dispatchDragEvent(piece, 'down', start);
     // The first move past the activation distance starts the drag.
     dispatchDragEvent(document, 'move', { x: start.x + 2, y: start.y });
-  });
-  for (const point of points) {
-    await step(() => dispatchDragEvent(document, 'move', point));
+  }, dragPath[0]);
+  for (const [index, point] of points.entries()) {
+    await step(
+      () => dispatchDragEvent(document, 'move', point),
+      dragPath[index + 1],
+    );
   }
   await step(() =>
     dispatchDragEvent(document, 'up', points[points.length - 1]),
@@ -145,10 +152,19 @@ function RenderCountsBenchmark() {
     const root = board.current;
     if (running || !root) return;
 
-    const sample = { commits: 0, actualDuration: 0 };
+    const sample: Measurement = { commits: 0, actualDuration: 0 };
     let didDrop = false;
+    let squareRenders = 0;
+    let hoveredSquare: string | null = null;
     const dragOptions: ChessboardOptions = {
       ...baseOptions,
+      squareRenderer: ({ children }) => {
+        squareRenders++;
+        return <div style={{ width: '100%', height: '100%' }}>{children}</div>;
+      },
+      onMouseOverSquare: ({ square }) => {
+        hoveredSquare = square;
+      },
       onPieceDrop: ({ sourceSquare, targetSquare }) => {
         didDrop = sourceSquare === 'e2' && targetSquare === 'e4';
         if (didDrop) setOptions({ ...dragOptions, position: dropPosition });
@@ -197,7 +213,30 @@ function RenderCountsBenchmark() {
       } else {
         for (let repeat = 0; repeat < 10; repeat++) {
           didDrop = false;
-          await dragAcrossBoard(root, step);
+          hoveredSquare = null;
+          await dragAcrossBoard(root, async (change, targetSquare) => {
+            const before = squareRenders;
+            await step(change);
+            if (!targetSquare) return;
+
+            // React can commit the hover update after the first paint.
+            for (
+              let frame = 0;
+              frame < 10 && hoveredSquare !== targetSquare;
+              frame++
+            ) {
+              await afterPaint();
+            }
+            if (hoveredSquare !== targetSquare) {
+              throw new Error(`The drag did not hover over ${targetSquare}.`);
+            }
+            if (targetSquare !== dragPath[0]) {
+              sample.peakSquareRenders = Math.max(
+                sample.peakSquareRenders ?? 0,
+                squareRenders - before,
+              );
+            }
+          });
           if (!didDrop) throw new Error('The pawn did not drop on e4.');
 
           // Exclude the position reset between drags from the profile.
@@ -230,6 +269,7 @@ function RenderCountsBenchmark() {
             <th scope="col">Scenario</th>
             <th scope="col">Commits</th>
             <th scope="col">Total actual duration (ms)</th>
+            <th scope="col">Peak square renders per crossing</th>
           </tr>
         </thead>
         <tbody>
@@ -246,6 +286,7 @@ function RenderCountsBenchmark() {
               </th>
               <td>{results[scenario]?.commits ?? '—'}</td>
               <td>{results[scenario]?.actualDuration.toFixed(2) ?? '—'}</td>
+              <td>{results[scenario]?.peakSquareRenders ?? '—'}</td>
             </tr>
           ))}
         </tbody>
