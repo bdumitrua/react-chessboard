@@ -51,8 +51,10 @@ export const Piece = memo(function Piece({
       const sourceSquare = position;
       const targetSquare = positionDifferences[position];
 
+      // getElementById, as a board id need not be a valid CSS selector (a
+      // leading digit or a colon makes querySelector throw)
       const squareWidth = document
-        .querySelector(`#${id}-square-${sourceSquare}`)
+        .getElementById(`${id}-square-${sourceSquare}`)
         ?.getBoundingClientRect().width;
 
       if (!squareWidth) {
