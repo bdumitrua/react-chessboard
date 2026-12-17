@@ -143,6 +143,37 @@ const ChessboardContext = createContext<ContextType | null>(null);
 
 export const useChessboardContext = () => use(ChessboardContext) as ContextType;
 
+function isSamePosition(
+  position: PositionDataType,
+  otherPosition: PositionDataType,
+) {
+  const squares = Object.keys(position);
+  return (
+    squares.length === Object.keys(otherPosition).length &&
+    squares.every(
+      (square) =>
+        position[square].pieceType === otherPosition[square]?.pieceType,
+    )
+  );
+}
+
+// An object position rebuilt on every render with the same pieces keeps the
+// previous object, so the position effect does not run again: running it
+// cleared the user's arrows and restarted, or cut short, the animation.
+function useSamePosition(position: string | PositionDataType) {
+  const [previous, setPrevious] = useState(position);
+  if (
+    previous === position ||
+    (typeof previous === 'object' &&
+      typeof position === 'object' &&
+      isSamePosition(previous, position))
+  ) {
+    return previous;
+  }
+  setPrevious(position);
+  return position;
+}
+
 export type ChessboardOptions = {
   // id
   id?: string;
@@ -226,7 +257,7 @@ export function ChessboardProvider({
 
     // pieces and position
     pieces = defaultPieces,
-    position = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR',
+    position: positionOption = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR',
 
     // board dimensions and orientation
     boardOrientation = 'white',
@@ -282,6 +313,8 @@ export function ChessboardProvider({
     onSquareRightClick,
     squareRenderer,
   } = options || {};
+
+  const position = useSamePosition(positionOption);
 
   // the piece currently being dragged
   const [draggingPiece, setDraggingPiece] =
