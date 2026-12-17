@@ -23,6 +23,7 @@ const scenarios = {
   S4: '50 square highlight changes',
   S5: '10 drags across six squares',
   S6: 'Replay 60 plies, only the side to move can drag',
+  S7: '100 parent renders with inline style objects',
 };
 
 type Scenario = keyof typeof scenarios;
@@ -265,7 +266,7 @@ function RenderCountsBenchmark() {
           );
           if (scenario === 'S6') checkDraggablePieces(root, index + 1);
         }
-      } else if (scenario === 'S2' || scenario === 'S3') {
+      } else if (scenario === 'S2' || scenario === 'S3' || scenario === 'S7') {
         for (let update = 1; update <= 100; update++) {
           await step(() => flushSync(() => setCounter(update)));
         }
@@ -308,7 +309,16 @@ function RenderCountsBenchmark() {
   const boardOptions =
     running === 'S3'
       ? { ...baseOptions, canDragPiece: () => true, onPieceClick: () => {} }
-      : options;
+      : running === 'S7'
+        ? {
+            ...baseOptions,
+            boardStyle: { borderRadius: 4 },
+            lightSquareStyle: { backgroundColor: '#f0d9b5' },
+            darkSquareStyle: { backgroundColor: '#b58863' },
+            alphaNotationStyle: { fontSize: 11 },
+            numericNotationStyle: { fontSize: 11 },
+          }
+        : options;
 
   return (
     <div style={{ maxWidth: 500, margin: '0 auto' }}>

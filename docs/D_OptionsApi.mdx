@@ -357,7 +357,7 @@ Controls whether a piece can be dragged.
 
 **Standard use case:** Restricting piece dragging to certain pieces or squares.
 
-The board checks every piece again each time it renders, so the function can read state such as whose turn it is.
+The board checks every piece again each time it renders, so the function can read state such as whose turn it is. Only pieces whose answer changed are drawn again.
 
 <Canvas of={CanDragPieceStories.CanDragPiece} />
 

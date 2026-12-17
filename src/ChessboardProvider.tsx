@@ -242,15 +242,45 @@ function useLatestHandler<Args extends unknown[]>(
   return handler ? callHandler : undefined;
 }
 
+function stylesEqual(
+  previous: React.CSSProperties | undefined,
+  next: React.CSSProperties | undefined,
+) {
+  if (previous === next) {
+    return true;
+  }
+  if (!previous || !next) {
+    return false;
+  }
+  const keys = Object.keys(previous) as (keyof React.CSSProperties)[];
+  return (
+    keys.length === Object.keys(next).length &&
+    keys.every((key) => previous[key] === next[key])
+  );
+}
+
+// Inline style objects are new on every parent render. An equal style keeps
+// the previous object, so the settings context and every square stay as they are.
+function useEqualStyle<Style extends React.CSSProperties | undefined>(
+  style: Style,
+) {
+  const [previous, setPrevious] = useState(style);
+  if (stylesEqual(previous, style)) {
+    return previous;
+  }
+  setPrevious(style);
+  return style;
+}
+
 function createCanDragPieceStore(predicate: ChessboardOptions['canDragPiece']) {
   const listeners = new Set<() => void>();
 
   return {
     canDragPiece: (piece: PieceHandlerArgs) => predicate?.(piece) ?? true,
-    setPredicate(next: ChessboardOptions['canDragPiece']) {
-      if (predicate === next) {
-        return;
-      }
+    // Called after every provider render, even with the same function: the
+    // predicate can read state that changed without a new function, such as
+    // whose turn it is. Only pieces whose answer changed re-render.
+    update(next: ChessboardOptions['canDragPiece']) {
       predicate = next;
       listeners.forEach((listener) => listener());
     },
@@ -377,19 +407,23 @@ export function ChessboardProvider({
 
     // board and squares styles
     boardStyle: boardStyleOption,
-    squareStyle = defaultSquareStyle,
+    squareStyle: squareStyleOption = defaultSquareStyle,
     squareStyles = emptySquareStyles,
-    darkSquareStyle = defaultDarkSquareStyle,
-    lightSquareStyle = defaultLightSquareStyle,
-    dropSquareStyle = defaultDropSquareStyle,
-    draggingPieceStyle = defaultDraggingPieceStyle,
-    draggingPieceGhostStyle = defaultDraggingPieceGhostStyle,
+    darkSquareStyle: darkSquareStyleOption = defaultDarkSquareStyle,
+    lightSquareStyle: lightSquareStyleOption = defaultLightSquareStyle,
+    dropSquareStyle: dropSquareStyleOption = defaultDropSquareStyle,
+    draggingPieceStyle: draggingPieceStyleOption = defaultDraggingPieceStyle,
+    draggingPieceGhostStyle:
+      draggingPieceGhostStyleOption = defaultDraggingPieceGhostStyle,
 
     // notation
-    darkSquareNotationStyle = defaultDarkSquareNotationStyle,
-    lightSquareNotationStyle = defaultLightSquareNotationStyle,
-    alphaNotationStyle = defaultAlphaNotationStyle,
-    numericNotationStyle = defaultNumericNotationStyle,
+    darkSquareNotationStyle:
+      darkSquareNotationStyleOption = defaultDarkSquareNotationStyle,
+    lightSquareNotationStyle:
+      lightSquareNotationStyleOption = defaultLightSquareNotationStyle,
+    alphaNotationStyle: alphaNotationStyleOption = defaultAlphaNotationStyle,
+    numericNotationStyle:
+      numericNotationStyleOption = defaultNumericNotationStyle,
     showNotation = true,
 
     // animation
@@ -429,12 +463,26 @@ export function ChessboardProvider({
   const onSquareMouseUp = useLatestHandler(options?.onSquareMouseUp);
   const onSquareRightClick = useLatestHandler(options?.onSquareRightClick);
 
+  const squareStyle = useEqualStyle(squareStyleOption);
+  const darkSquareStyle = useEqualStyle(darkSquareStyleOption);
+  const lightSquareStyle = useEqualStyle(lightSquareStyleOption);
+  const dropSquareStyle = useEqualStyle(dropSquareStyleOption);
+  const draggingPieceStyle = useEqualStyle(draggingPieceStyleOption);
+  const draggingPieceGhostStyle = useEqualStyle(draggingPieceGhostStyleOption);
+  const darkSquareNotationStyle = useEqualStyle(darkSquareNotationStyleOption);
+  const lightSquareNotationStyle = useEqualStyle(
+    lightSquareNotationStyleOption,
+  );
+  const alphaNotationStyle = useEqualStyle(alphaNotationStyleOption);
+  const numericNotationStyle = useEqualStyle(numericNotationStyleOption);
+  const equalBoardStyleOption = useEqualStyle(boardStyleOption);
+
   const boardStyle = useMemo(
     () =>
-      boardStyleOption === undefined
+      equalBoardStyleOption === undefined
         ? defaultBoardStyle(chessboardColumns)
-        : boardStyleOption,
-    [boardStyleOption, chessboardColumns],
+        : equalBoardStyleOption,
+    [equalBoardStyleOption, chessboardColumns],
   );
   const dragStarts = useRef(0);
 
@@ -989,9 +1037,11 @@ export function ChessboardProvider({
   const [canDragPieceStore] = useState(() =>
     createCanDragPieceStore(canDragPieceOption),
   );
+  // No dependencies: pieces re-check a stable predicate after every render,
+  // as they did when every piece re-rendered with the board.
   useLayoutEffect(() => {
-    canDragPieceStore.setPredicate(canDragPieceOption);
-  }, [canDragPieceStore, canDragPieceOption]);
+    canDragPieceStore.update(canDragPieceOption);
+  });
   const dragContext = useMemo(
     () => ({ allowDragging, canDragPieceStore }),
     [allowDragging, canDragPieceStore],
