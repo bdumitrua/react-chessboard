@@ -1,7 +1,8 @@
 import { memo, use, useEffect, useRef, useState } from 'react';
 
 import {
-  ChessboardLiveContext,
+  ChessboardDraggingContext,
+  ChessboardPositionContext,
   ChessboardSettingsContext,
 } from './ChessboardProvider.js';
 import {
@@ -16,13 +17,12 @@ import {
 } from './defaults.js';
 import { Draggable } from './Draggable.js';
 import { Piece } from './Piece.js';
-import type { PieceDataType, SquareDataType } from './types.js';
+import type { SquareDataType } from './types.js';
 import { columnIndexToChessColumn, isTouchEndWithinSquare } from './utils.js';
 
 export type SquareProps = SquareDataType & {
   isOver: boolean;
   pieceType?: string;
-  rendererPiece?: PieceDataType;
   ghost: boolean;
   moveTo?: string;
 };
@@ -32,7 +32,6 @@ export const Square = memo(function Square({
   isLightSquare,
   isOver,
   pieceType,
-  rendererPiece,
   ghost,
   moveTo,
 }: SquareProps) {
@@ -69,12 +68,17 @@ export const Square = memo(function Square({
     drawArrow,
     clearArrows,
   } = settings;
-  const pieceHere = () => liveRef.current.currentPosition[squareId] ?? null;
+  // Built from this square's own props, so a new position does not re-render
+  // squares whose piece stayed, and handlers report the piece on screen.
+  const piece = pieceType === undefined ? null : { pieceType };
 
   // Only the hovered square needs to report live position changes during a drag.
-  const hoveredState = isOver ? use(ChessboardLiveContext) : null;
-  const hoveredPosition = hoveredState?.currentPosition;
-  const hoveredPiece = hoveredState?.draggingPiece;
+  const hoveredPosition = isOver
+    ? use(ChessboardPositionContext)!.currentPosition
+    : undefined;
+  const hoveredPiece = isOver
+    ? use(ChessboardDraggingContext)!.draggingPiece
+    : null;
 
   // track previous isOver to only fire onMouseOutSquare on transition
   const prevIsOverRef = useRef(isOver);
@@ -84,7 +88,7 @@ export const Square = memo(function Square({
   useEffect(() => {
     if (isOver && hoveredPiece) {
       onMouseOverSquare?.({
-        piece: pieceHere(),
+        piece,
         square: squareId,
       });
     } else if (
@@ -93,7 +97,7 @@ export const Square = memo(function Square({
       prevIsOverRef.current
     ) {
       onMouseOutSquare?.({
-        piece: pieceHere(),
+        piece,
         square: squareId,
       });
     }
@@ -132,7 +136,7 @@ export const Square = memo(function Square({
       onClick={(e) => {
         if (e.button === 0) {
           onSquareClick?.({
-            piece: pieceHere(),
+            piece,
             square: squareId,
           });
         }
@@ -150,7 +154,7 @@ export const Square = memo(function Square({
 
         if (within && touchStartDrags.current === dragStarts.current) {
           onSquareClick?.({
-            piece: pieceHere(),
+            piece,
             square: squareId,
           });
         }
@@ -161,7 +165,7 @@ export const Square = memo(function Square({
 
         if (!isDrawingArrow) {
           onSquareRightClick?.({
-            piece: pieceHere(),
+            piece,
             square: squareId,
           });
         }
@@ -176,7 +180,7 @@ export const Square = memo(function Square({
         }
         onSquareMouseDown?.(
           {
-            piece: pieceHere(),
+            piece,
             square: squareId,
           },
           e,
@@ -205,7 +209,7 @@ export const Square = memo(function Square({
         }
         onSquareMouseUp?.(
           {
-            piece: pieceHere(),
+            piece,
             square: squareId,
           },
           e,
@@ -234,7 +238,7 @@ export const Square = memo(function Square({
         // don't fire when dragging as that is handled by the useEffect
         if (!draggingPiece) {
           onMouseOverSquare?.({
-            piece: pieceHere(),
+            piece,
             square: squareId,
           });
         }
@@ -243,7 +247,7 @@ export const Square = memo(function Square({
         // don't fire when dragging as that is handled by the useEffect
         if (!liveRef.current.draggingPiece) {
           onMouseOutSquare?.({
-            piece: pieceHere(),
+            piece,
             square: squareId,
           });
         }
@@ -294,7 +298,7 @@ export const Square = memo(function Square({
       ) : null}
 
       {squareRenderer?.({
-        piece: rendererPiece ?? null,
+        piece,
         square: squareId,
         children,
       }) || (

@@ -140,15 +140,20 @@ type ContextType = {
   clearArrows: () => void;
 };
 
-type LiveState = Pick<
+type PositionState = Pick<
   ContextType,
-  | 'draggingPiece'
-  | 'currentPosition'
-  | 'positionDifferences'
+  'currentPosition' | 'positionDifferences'
+>;
+type DraggingState = Pick<ContextType, 'draggingPiece'>;
+type ArrowState = Pick<
+  ContextType,
+  | 'arrows'
+  | 'arrowOptions'
+  | 'internalArrows'
   | 'newArrowStartSquare'
   | 'newArrowOverSquare'
-  | 'internalArrows'
 >;
+type LiveState = PositionState & DraggingState & ArrowState;
 type DragRules = Pick<ContextType, 'allowDragging' | 'canDragPiece'>;
 type Settings = Omit<ContextType, keyof LiveState | keyof DragRules>;
 
@@ -157,21 +162,49 @@ export const ChessboardSettingsContext = createContext<{
   liveRef: React.RefObject<LiveState>;
   dragStarts: React.RefObject<number>;
 } | null>(null);
-export const ChessboardLiveContext = createContext<LiveState | null>(null);
+// A move changes only the position, a drag only the dragged piece and an
+// arrow only the arrows, so each one re-renders only its own readers.
+export const ChessboardPositionContext = createContext<PositionState | null>(
+  null,
+);
+export const ChessboardDraggingContext = createContext<DraggingState | null>(
+  null,
+);
+export const ChessboardArrowContext = createContext<ArrowState | null>(null);
 export const ChessboardDragContext = createContext<DragRules | null>(null);
 
 export const useChessboardContext = () => {
   const settings = use(ChessboardSettingsContext)?.settings;
-  const live = use(ChessboardLiveContext);
+  const positionState = use(ChessboardPositionContext);
+  const draggingState = use(ChessboardDraggingContext);
+  const arrowState = use(ChessboardArrowContext);
   const dragRules = use(ChessboardDragContext);
 
   return useMemo(() => {
-    if (!settings || !live || !dragRules) {
+    if (
+      !settings ||
+      !positionState ||
+      !draggingState ||
+      !arrowState ||
+      !dragRules
+    ) {
       return null;
     }
 
-    return { ...settings, ...live, ...dragRules };
-  }, [settings, live, dragRules]) as ContextType;
+    return {
+      ...settings,
+      ...positionState,
+      ...draggingState,
+      ...arrowState,
+      ...dragRules,
+    };
+  }, [
+    settings,
+    positionState,
+    draggingState,
+    arrowState,
+    dragRules,
+  ]) as ContextType;
 };
 
 // Pointer-based detection for mouse and touch, rectangle intersection for keyboards.
@@ -252,16 +285,14 @@ export type ChessboardOptions = {
   squareRenderer?: SquareRenderer;
 };
 
+// Shared defaults keep the contexts unchanged when these options are omitted.
+const emptySquareStyles: ContextType['squareStyles'] = {};
+const emptyArrows: Arrow[] = [];
+
 export function ChessboardProvider({
   children,
   options,
 }: React.PropsWithChildren<{ options?: ChessboardOptions }>) {
-  const emptySquareStyles = useMemo<ContextType['squareStyles']>(
-    () => ({}),
-    [],
-  );
-  const emptyArrows = useMemo<Arrow[]>(() => [], []);
-
   const {
     // id
     id = 'chessboard',
@@ -368,28 +399,40 @@ export function ChessboardProvider({
   } | null>(null);
   const [internalArrows, setInternalArrows] = useState<Arrow[]>([]);
 
-  const live = useMemo<LiveState>(
+  const positionState = useMemo<PositionState>(
+    () => ({ currentPosition, positionDifferences }),
+    [currentPosition, positionDifferences],
+  );
+  const draggingState = useMemo<DraggingState>(
+    () => ({ draggingPiece }),
+    [draggingPiece],
+  );
+  const arrowState = useMemo<ArrowState>(
     () => ({
-      draggingPiece,
-      currentPosition,
-      positionDifferences,
+      arrows,
+      arrowOptions,
+      internalArrows,
       newArrowStartSquare,
       newArrowOverSquare,
-      internalArrows,
     }),
     [
-      draggingPiece,
-      currentPosition,
-      positionDifferences,
+      arrows,
+      arrowOptions,
+      internalArrows,
       newArrowStartSquare,
       newArrowOverSquare,
-      internalArrows,
     ],
   );
-  const liveRef = useRef(live);
+  // Event handlers read the committed state here, so squares do not
+  // re-render to keep their handlers current.
+  const liveRef = useRef<LiveState>({
+    ...positionState,
+    ...draggingState,
+    ...arrowState,
+  });
   useLayoutEffect(() => {
-    liveRef.current = live;
-  }, [live]);
+    liveRef.current = { ...positionState, ...draggingState, ...arrowState };
+  }, [positionState, draggingState, arrowState]);
 
   // position we are animating to, if a new position comes in before the animation completes, we will use this to set the new position
   const [waitingForAnimationPosition, setWaitingForAnimationPosition] =
@@ -563,7 +606,8 @@ export function ChessboardProvider({
         return;
       }
 
-      const { internalArrows, newArrowStartSquare } = liveRef.current;
+      const { arrows, arrowOptions, internalArrows, newArrowStartSquare } =
+        liveRef.current;
       const arrowExistsIndex = internalArrows.findIndex(
         (arrow) =>
           arrow.startSquare === newArrowStartSquare &&
@@ -620,7 +664,7 @@ export function ChessboardProvider({
         setNewArrowOverSquare(null);
       }
     },
-    [allowDrawingArrows, arrows, arrowOptions],
+    [allowDrawingArrows],
   );
 
   const clearArrows = useCallback(() => {
@@ -641,6 +685,7 @@ export function ChessboardProvider({
         metaKey?: boolean;
       },
     ) => {
+      const { arrowOptions } = liveRef.current;
       // TODO: remove support for legacy arrow color props in future breaking version
       let color = arrowOptions.color;
       if (arrowOptions.colors) {
@@ -662,12 +707,17 @@ export function ChessboardProvider({
             : arrowOptions.color;
       }
       if (square) {
-        setNewArrowOverSquare({ square, color });
+        // mouseover also bubbles up from the square's piece and notation
+        setNewArrowOverSquare((previous) =>
+          previous?.square === square && previous.color === color
+            ? previous
+            : { square, color },
+        );
       } else {
         setNewArrowOverSquare(null);
       }
     },
-    [arrowOptions],
+    [],
   );
 
   const handleDragCancel = useCallback(() => {
@@ -804,8 +854,6 @@ export function ChessboardProvider({
         allowDragOffBoard,
 
         allowDrawingArrows,
-        arrows,
-        arrowOptions,
 
         onMouseOutSquare,
         onMouseOverSquare,
@@ -850,8 +898,6 @@ export function ChessboardProvider({
       showAnimations,
       allowDragOffBoard,
       allowDrawingArrows,
-      arrows,
-      arrowOptions,
       onMouseOutSquare,
       onMouseOverSquare,
       onPieceClick,
@@ -866,27 +912,34 @@ export function ChessboardProvider({
       clearArrows,
     ],
   );
+  // A stable canDragPiece can read game state that changes with the position,
+  // such as whose turn it is, so pieces check it again when a move starts and
+  // ends, as they did when every piece re-rendered on a move.
   const dragRules = useMemo(
     () => ({ allowDragging, canDragPiece }),
-    [allowDragging, canDragPiece],
+    [allowDragging, canDragPiece, positionState],
   );
   return (
     <ChessboardSettingsContext.Provider value={settingsContext}>
-      <ChessboardLiveContext.Provider value={live}>
-        <ChessboardDragContext.Provider value={dragRules}>
-          <DndContext
-            autoScroll={allowAutoScroll}
-            collisionDetection={collisionDetection}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={handleDragCancel}
-            sensors={sensors}
-            id={dndId}
-          >
-            {children}
-          </DndContext>
-        </ChessboardDragContext.Provider>
-      </ChessboardLiveContext.Provider>
+      <ChessboardPositionContext.Provider value={positionState}>
+        <ChessboardDraggingContext.Provider value={draggingState}>
+          <ChessboardArrowContext.Provider value={arrowState}>
+            <ChessboardDragContext.Provider value={dragRules}>
+              <DndContext
+                autoScroll={allowAutoScroll}
+                collisionDetection={collisionDetection}
+                onDragStart={handleDragStart}
+                onDragEnd={handleDragEnd}
+                onDragCancel={handleDragCancel}
+                sensors={sensors}
+                id={dndId}
+              >
+                {children}
+              </DndContext>
+            </ChessboardDragContext.Provider>
+          </ChessboardArrowContext.Provider>
+        </ChessboardDraggingContext.Provider>
+      </ChessboardPositionContext.Provider>
     </ChessboardSettingsContext.Provider>
   );
 }

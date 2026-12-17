@@ -1,6 +1,6 @@
 import { use } from 'react';
 
-import { ChessboardLiveContext } from './ChessboardProvider.js';
+import { ChessboardDraggingContext } from './ChessboardProvider.js';
 import { Draggable } from './Draggable.js';
 import { Piece } from './Piece.js';
 
@@ -9,7 +9,7 @@ type SparePieceProps = {
 };
 
 export function SparePiece({ pieceType }: SparePieceProps) {
-  const { draggingPiece, positionDifferences } = use(ChessboardLiveContext)!;
+  const { draggingPiece } = use(ChessboardDraggingContext)!;
 
   return (
     <Draggable isSparePiece position={pieceType} pieceType={pieceType}>
@@ -18,7 +18,6 @@ export function SparePiece({ pieceType }: SparePieceProps) {
         pieceType={pieceType}
         position={pieceType}
         ghost={draggingPiece?.position === pieceType}
-        moveTo={positionDifferences[pieceType]}
       />
     </Draggable>
   );

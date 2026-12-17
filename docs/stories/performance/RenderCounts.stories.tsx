@@ -8,7 +8,13 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 
-import { Chessboard, type ChessboardOptions } from '../../../src/index.js';
+import {
+  Chessboard,
+  defaultPieces,
+  type ChessboardOptions,
+  type PieceRenderObject,
+  type SquareRenderer,
+} from '../../../src/index.js';
 
 const scenarios = {
   S1: 'Replay 60 plies',
@@ -16,11 +22,55 @@ const scenarios = {
   S3: '100 parent renders with inline options and callbacks',
   S4: '50 square highlight changes',
   S5: '10 drags across six squares',
+  S6: 'Replay 60 plies, only the side to move can drag',
 };
 
 type Scenario = keyof typeof scenarios;
-type Measurement = { commits: number; actualDuration: number };
+type Measurement = {
+  commits: number;
+  actualDuration: number;
+  squares: number;
+  pieces: number;
+};
 type Point = { x: number; y: number };
+
+// One commit can render two squares or all of them, so squares and pieces
+// are counted on their own: a pass-through square renderer runs on every
+// square render and a wrapped piece set on every piece render.
+const sample: { current: Measurement | null } = { current: null };
+
+const countingSquareRenderer: SquareRenderer = ({ children }) => {
+  if (sample.current) sample.current.squares++;
+  return <div style={{ width: '100%', height: '100%' }}>{children}</div>;
+};
+
+const countingPieces: PieceRenderObject = Object.fromEntries(
+  Object.entries(defaultPieces).map(([pieceType, renderPiece]) => [
+    pieceType,
+    (props) => {
+      if (sample.current) sample.current.pieces++;
+      return renderPiece(props);
+    },
+  ]),
+);
+
+// S6: a stable predicate that reads game state, as apps with a chess.js
+// instance do. Pieces must follow the turn although the function stays the same.
+let sideToMove = 'w';
+const canDragSideToMove: ChessboardOptions['canDragPiece'] = ({ piece }) =>
+  piece.pieceType[0] === sideToMove;
+
+function checkDraggablePieces(board: HTMLElement, ply: number) {
+  for (const piece of board.querySelectorAll<HTMLElement>('[data-piece]')) {
+    const expected =
+      piece.dataset.piece?.[0] === sideToMove ? 'grab' : 'pointer';
+    if (piece.style.cursor !== expected) {
+      throw new Error(
+        `After ply ${ply}, ${piece.dataset.piece} shows the ${piece.style.cursor} cursor instead of ${expected}.`,
+      );
+    }
+  }
+}
 
 // Kasparov–Topalov, Wijk aan Zee 1999, the first 30 moves.
 const replayPgn = `
@@ -42,6 +92,12 @@ const baseOptions: ChessboardOptions = {
   clearArrowsOnClick: false,
   canDragPiece: () => true,
   onPieceClick: () => {},
+  pieces: countingPieces,
+  squareRenderer: countingSquareRenderer,
+};
+const turnOptions: ChessboardOptions = {
+  ...baseOptions,
+  canDragPiece: canDragSideToMove,
 };
 
 function afterPaint() {
@@ -118,7 +174,6 @@ async function dragAcrossBoard(
 
 function RenderCountsBenchmark() {
   const board = useRef<HTMLDivElement>(null);
-  const measurement = useRef<Measurement | null>(null);
   const [running, setRunning] = useState<Scenario | null>(null);
   const [runNumber, setRunNumber] = useState(0);
   const [counter, setCounter] = useState(0);
@@ -129,9 +184,9 @@ function RenderCountsBenchmark() {
   const [error, setError] = useState<string | null>(null);
 
   const onRender: ProfilerOnRenderCallback = (_, __, actualDuration) => {
-    if (measurement.current) {
-      measurement.current.commits++;
-      measurement.current.actualDuration += actualDuration;
+    if (sample.current) {
+      sample.current.commits++;
+      sample.current.actualDuration += actualDuration;
     }
   };
 
@@ -145,7 +200,12 @@ function RenderCountsBenchmark() {
     const root = board.current;
     if (running || !root) return;
 
-    const sample = { commits: 0, actualDuration: 0 };
+    const result: Measurement = {
+      commits: 0,
+      actualDuration: 0,
+      squares: 0,
+      pieces: 0,
+    };
     let didDrop = false;
     const dragOptions: ChessboardOptions = {
       ...baseOptions,
@@ -163,19 +223,30 @@ function RenderCountsBenchmark() {
           setError(null);
           setCounter(0);
           setRunNumber((previous) => previous + 1);
-          setOptions(scenario === 'S5' ? dragOptions : baseOptions);
+          sideToMove = 'w';
+          setOptions(
+            scenario === 'S5'
+              ? dragOptions
+              : scenario === 'S6'
+                ? turnOptions
+                : baseOptions,
+          );
         }),
       );
       root.scrollIntoView({ block: 'nearest' });
-      measurement.current = sample;
+      sample.current = result;
 
-      if (scenario === 'S1') {
+      if (scenario === 'S1' || scenario === 'S6') {
         const chess = new Chess();
         chess.loadPgn(replayPgn, { strict: true });
-        for (const { after: position } of chess.history({ verbose: true })) {
+        const replayOptions = scenario === 'S6' ? turnOptions : baseOptions;
+        const moves = chess.history({ verbose: true });
+        for (const [index, { after: position }] of moves.entries()) {
+          sideToMove = position.split(' ')[1];
           await step(() =>
-            flushSync(() => setOptions({ ...baseOptions, position })),
+            flushSync(() => setOptions({ ...replayOptions, position })),
           );
+          if (scenario === 'S6') checkDraggablePieces(root, index + 1);
         }
       } else if (scenario === 'S2' || scenario === 'S3') {
         for (let update = 1; update <= 100; update++) {
@@ -201,18 +272,18 @@ function RenderCountsBenchmark() {
           if (!didDrop) throw new Error('The pawn did not drop on e4.');
 
           // Exclude the position reset between drags from the profile.
-          measurement.current = null;
+          sample.current = null;
           await step(() => flushSync(() => setOptions(dragOptions)));
-          measurement.current = sample;
+          sample.current = result;
         }
       }
-      setResults((previous) => ({ ...previous, [scenario]: sample }));
+      setResults((previous) => ({ ...previous, [scenario]: result }));
     } catch (failure) {
       if (board.current) {
         setError(`${scenario} failed. ${String(failure)}`);
       }
     } finally {
-      measurement.current = null;
+      sample.current = null;
       if (board.current) setRunning(null);
     }
   }
@@ -229,6 +300,8 @@ function RenderCountsBenchmark() {
           <tr>
             <th scope="col">Scenario</th>
             <th scope="col">Commits</th>
+            <th scope="col">Square renders</th>
+            <th scope="col">Piece renders</th>
             <th scope="col">Total actual duration (ms)</th>
           </tr>
         </thead>
@@ -245,6 +318,8 @@ function RenderCountsBenchmark() {
                 </button>
               </th>
               <td>{results[scenario]?.commits ?? '—'}</td>
+              <td>{results[scenario]?.squares ?? '—'}</td>
+              <td>{results[scenario]?.pieces ?? '—'}</td>
               <td>{results[scenario]?.actualDuration.toFixed(2) ?? '—'}</td>
             </tr>
           ))}

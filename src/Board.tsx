@@ -6,24 +6,21 @@ import { Arrows } from './Arrows.js';
 import { Droppable } from './Droppable.js';
 import { Piece } from './Piece.js';
 import {
-  ChessboardLiveContext,
+  ChessboardDraggingContext,
+  ChessboardPositionContext,
   ChessboardSettingsContext,
 } from './ChessboardProvider.js';
 import { defaultBoardStyle } from './defaults.js';
 import { preventDragOffBoard } from './modifiers.js';
 
 export const Board = memo(function Board() {
-  const {
-    allowDragOffBoard,
-    board,
-    boardStyle,
-    chessboardColumns,
-    id,
-    squareRenderer,
-  } = use(ChessboardSettingsContext)!.settings;
-  const { currentPosition, draggingPiece, positionDifferences } = use(
-    ChessboardLiveContext,
+  const { allowDragOffBoard, board, boardStyle, chessboardColumns, id } = use(
+    ChessboardSettingsContext,
+  )!.settings;
+  const { currentPosition, positionDifferences } = use(
+    ChessboardPositionContext,
   )!;
+  const { draggingPiece } = use(ChessboardDraggingContext)!;
 
   return (
     <>
@@ -32,20 +29,15 @@ export const Board = memo(function Board() {
         style={{ ...defaultBoardStyle(chessboardColumns), ...boardStyle }}
       >
         {board.map((row) =>
-          row.map((square) => {
-            const piece = currentPosition[square.squareId];
-
-            return (
-              <Droppable
-                key={square.squareId}
-                {...square}
-                pieceType={piece?.pieceType}
-                rendererPiece={squareRenderer ? piece : undefined}
-                ghost={draggingPiece?.position === square.squareId}
-                moveTo={positionDifferences[square.squareId]}
-              />
-            );
-          }),
+          row.map((square) => (
+            <Droppable
+              key={square.squareId}
+              {...square}
+              pieceType={currentPosition[square.squareId]?.pieceType}
+              ghost={draggingPiece?.position === square.squareId}
+              moveTo={positionDifferences[square.squareId]}
+            />
+          )),
         )}
 
         <Arrows />

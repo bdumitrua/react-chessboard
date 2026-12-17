@@ -1,23 +1,23 @@
-import { Fragment, use } from 'react';
+import { Fragment, memo, use } from 'react';
 
 import {
-  ChessboardLiveContext,
+  ChessboardArrowContext,
   ChessboardSettingsContext,
 } from './ChessboardProvider.js';
 import { getRelativeCoords } from './utils.js';
 
-export function Arrows() {
+// Re-renders only when the arrows or the board settings change, not on moves.
+export const Arrows = memo(function Arrows() {
+  const { id, boardOrientation, chessboardColumns, chessboardRows } = use(
+    ChessboardSettingsContext,
+  )!.settings;
   const {
-    id,
     arrows,
     arrowOptions,
-    boardOrientation,
-    chessboardColumns,
-    chessboardRows,
-  } = use(ChessboardSettingsContext)!.settings;
-  const { internalArrows, newArrowStartSquare, newArrowOverSquare } = use(
-    ChessboardLiveContext,
-  )!;
+    internalArrows,
+    newArrowStartSquare,
+    newArrowOverSquare,
+  } = use(ChessboardArrowContext)!;
 
   const viewBoxWidth = 2048;
   const viewBoxHeight = viewBoxWidth * (chessboardRows / chessboardColumns);
@@ -188,4 +188,4 @@ export function Arrows() {
       })}
     </svg>
   );
-}
+});
