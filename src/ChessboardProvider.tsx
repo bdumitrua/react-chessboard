@@ -560,7 +560,7 @@ export function ChessboardProvider({
 
   const clearArrows = useCallback(() => {
     if (clearArrowsOnClick) {
-      setInternalArrows([]);
+      setInternalArrows((arrows) => (arrows.length > 0 ? [] : arrows));
       setNewArrowStartSquare(null);
       setNewArrowOverSquare(null);
     }
