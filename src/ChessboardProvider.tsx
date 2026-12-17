@@ -912,13 +912,16 @@ export function ChessboardProvider({
       clearArrows,
     ],
   );
-  // A stable canDragPiece can read game state that changes with the position,
-  // such as whose turn it is, so pieces check it again when a move starts and
-  // ends, as they did when every piece re-rendered on a move.
-  const dragRules = useMemo(
+  const stableDragRules = useMemo(
     () => ({ allowDragging, canDragPiece }),
-    [allowDragging, canDragPiece, positionState],
+    [allowDragging, canDragPiece],
   );
+  // canDragPiece can read any state, such as whose turn it is, even when the
+  // function stays the same. With one, pieces check it on every board render,
+  // as they did before; without one, moves do not re-render pieces for it.
+  const dragRules = canDragPiece
+    ? { allowDragging, canDragPiece }
+    : stableDragRules;
   return (
     <ChessboardSettingsContext.Provider value={settingsContext}>
       <ChessboardPositionContext.Provider value={positionState}>

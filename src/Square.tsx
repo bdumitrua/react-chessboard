@@ -141,8 +141,10 @@ export const Square = memo(function Square({
           });
         }
       }}
-      onTouchStart={() => {
+      onTouchStartCapture={() => {
         // A drag starting before touchend disqualifies the gesture as a tap.
+        // Capture runs before the piece's own touchstart, which starts a drag
+        // at once when dragActivationDistance is 0.
         touchStartDrags.current = dragStarts.current;
       }}
       onTouchEnd={(e) => {

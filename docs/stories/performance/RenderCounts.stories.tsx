@@ -39,9 +39,26 @@ type Point = { x: number; y: number };
 // square render and a wrapped piece set on every piece render.
 const sample: { current: Measurement | null } = { current: null };
 
-const countingSquareRenderer: SquareRenderer = ({ children }) => {
+// The renderer replaces the square content that shows squareStyles, so it
+// draws S4's highlight itself.
+const highlight: React.CSSProperties = {
+  boxShadow: 'inset 0 0 0 4px #646cff',
+};
+let highlightedSquare: string | null = null;
+
+const countingSquareRenderer: SquareRenderer = ({ square, children }) => {
   if (sample.current) sample.current.squares++;
-  return <div style={{ width: '100%', height: '100%' }}>{children}</div>;
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        ...(square === highlightedSquare ? highlight : undefined),
+      }}
+    >
+      {children}
+    </div>
+  );
 };
 
 const countingPieces: PieceRenderObject = Object.fromEntries(
@@ -254,13 +271,12 @@ function RenderCountsBenchmark() {
         }
       } else if (scenario === 'S4') {
         for (const square of SQUARES.slice(0, 50)) {
+          highlightedSquare = square;
           await step(() =>
             flushSync(() =>
               setOptions({
                 ...baseOptions,
-                squareStyles: {
-                  [square]: { boxShadow: 'inset 0 0 0 4px #646cff' },
-                },
+                squareStyles: { [square]: highlight },
               }),
             ),
           );
@@ -284,6 +300,7 @@ function RenderCountsBenchmark() {
       }
     } finally {
       sample.current = null;
+      highlightedSquare = null;
       if (board.current) setRunning(null);
     }
   }

@@ -357,7 +357,7 @@ Controls whether a piece can be dragged.
 
 **Standard use case:** Restricting piece dragging to certain pieces or squares.
 
-The board checks every piece again when the position changes or when you pass a different function.
+The board checks every piece again each time it renders, so the function can read state such as whose turn it is.
 
 <Canvas of={CanDragPieceStories.CanDragPiece} />
 
@@ -818,7 +818,7 @@ Record<
 
 **Standard use case:** Using custom piece designs or implementing different piece sets.
 
-A piece is drawn again only when something on its square changes, or when you pass a different `pieces` object. Keep the object stable and make each function depend only on its props.
+A piece is drawn again when something on its square changes, when a board-wide option changes, or when you pass a different `pieces` object. Keep the object stable and make each function depend only on its props.
 
 <Canvas of={PiecesStories.Pieces} />
 
@@ -876,7 +876,7 @@ Controls the rendering of squares on the board. This allows you to fully replace
 
 **Standard use case:** Customizing the appearance of squares to match your application's theme.
 
-A square calls the renderer again only when something on that square changes, or when you pass a different function. Define the renderer outside your component or wrap it in `useCallback`, and make its output depend only on its arguments: a new function on every render redraws all squares every time.
+A square calls the renderer again when something on that square changes, when a board-wide option changes, or when you pass a different function. Define the renderer outside your component or wrap it in `useCallback`, and make its output depend only on its arguments: a new function on every render redraws all squares every time.
 
 <Canvas of={SquareRendererStories.SquareRenderer} />
 
