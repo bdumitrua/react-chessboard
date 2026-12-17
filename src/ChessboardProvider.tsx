@@ -346,6 +346,8 @@ export function ChessboardProvider({
     // if no animation, just set the position
     if (!showAnimations) {
       setCurrentPosition(newPosition);
+      // the drop is applied, so a later animated move must not be treated as one
+      setManuallyDroppedPieceAndSquare(null);
       return;
     }
 
