@@ -141,11 +141,22 @@ export const Square = memo(function Square({
           });
         }
       }}
-      onTouchStartCapture={() => {
+      onPointerDownCapture={(e) => {
         // A drag starting before touchend disqualifies the gesture as a tap.
-        // Capture runs before the piece's own touchstart, which starts a drag
-        // at once when dragActivationDistance is 0.
-        touchStartDrags.current = dragStarts.current;
+        // A touch sends pointerdown before touchstart, and with
+        // dragActivationDistance 0 the piece's own pointerdown starts the
+        // drag at once, so the counter is read in the capture phase before it.
+        // A stylus sends touch events too. A second finger keeps the first
+        // finger's count, so its drag still disqualifies the gesture.
+        if (e.pointerType !== 'mouse' && e.isPrimary) {
+          touchStartDrags.current = dragStarts.current;
+        }
+      }}
+      onTouchStartCapture={() => {
+        // touch events without pointer events
+        if (touchStartDrags.current === null) {
+          touchStartDrags.current = dragStarts.current;
+        }
       }}
       onTouchEnd={(e) => {
         // Prevent default to avoid double-firing with onClick on some devices
@@ -160,6 +171,9 @@ export const Square = memo(function Square({
             square: squareId,
           });
         }
+        touchStartDrags.current = null;
+      }}
+      onTouchCancel={() => {
         touchStartDrags.current = null;
       }}
       onContextMenu={(e) => {
