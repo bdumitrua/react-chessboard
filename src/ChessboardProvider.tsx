@@ -346,6 +346,7 @@ export function ChessboardProvider({
     // if no animation, just set the position
     if (!showAnimations) {
       setCurrentPosition(newPosition);
+      setManuallyDroppedPieceAndSquare(null);
       return;
     }
 
