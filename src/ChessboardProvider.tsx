@@ -216,6 +216,24 @@ export type ChessboardOptions = {
   squareRenderer?: SquareRenderer;
 };
 
+// The dropped piece has left its square for another square and a piece
+// stands on the target square: the dropped one, its promotion, or a piece
+// that captured it when the app applies a reply together with the drop. For a
+// drop off the board, the source square is empty.
+function positionShowsDrop(
+  position: PositionDataType,
+  drop: { piece: string; sourceSquare: string; targetSquare: string },
+) {
+  if (!drop.targetSquare) {
+    return !position[drop.sourceSquare];
+  }
+  return (
+    drop.targetSquare !== drop.sourceSquare &&
+    position[drop.sourceSquare]?.pieceType !== drop.piece &&
+    position[drop.targetSquare] !== undefined
+  );
+}
+
 export function ChessboardProvider({
   children,
   options,
@@ -368,21 +386,31 @@ export function ChessboardProvider({
 
     const multiplePiecesMoved = Object.keys(positionUpdates).length > 1;
 
+    // A drop that onPieceDrop accepted counts only if this position shows it.
+    // Otherwise the app undid or cancelled the move after accepting it (a
+    // promotion dialog, a server check) and the flag is left over.
+    const manualDrop =
+      manuallyDroppedPieceAndSquare &&
+      positionShowsDrop(newPosition, manuallyDroppedPieceAndSquare)
+        ? manuallyDroppedPieceAndSquare
+        : null;
+    if (manuallyDroppedPieceAndSquare && !manualDrop) {
+      setManuallyDroppedPieceAndSquare(null);
+    }
+
     // manually dropped piece caused multiple pieces to move (e.g. castling)
-    if (manuallyDroppedPieceAndSquare && multiplePiecesMoved) {
+    if (manualDrop && multiplePiecesMoved) {
       // create a new position with just the dropped piece moved
       const intermediatePosition = { ...currentPosition };
-      delete intermediatePosition[manuallyDroppedPieceAndSquare.sourceSquare];
-      intermediatePosition[
-        manuallyDroppedPieceAndSquare.targetSquare as string
-      ] = {
-        pieceType: manuallyDroppedPieceAndSquare.piece as string,
+      delete intermediatePosition[manualDrop.sourceSquare];
+      intermediatePosition[manualDrop.targetSquare as string] = {
+        pieceType: manualDrop.piece as string,
       };
       setCurrentPosition(intermediatePosition);
 
       // create position differences with only the other pieces' movements
       const otherPiecesUpdates = { ...positionUpdates };
-      delete otherPiecesUpdates[manuallyDroppedPieceAndSquare.sourceSquare];
+      delete otherPiecesUpdates[manualDrop.sourceSquare];
       setPositionDifferences(otherPiecesUpdates);
 
       // animate the other pieces' movements
@@ -397,7 +425,7 @@ export function ChessboardProvider({
     }
 
     // new position was a result of a manual drop
-    if (manuallyDroppedPieceAndSquare) {
+    if (manualDrop) {
       // no animation needed, just set the position and reset the flag
       setCurrentPosition(newPosition);
       setManuallyDroppedPieceAndSquare(null);
