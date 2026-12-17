@@ -255,7 +255,7 @@ function stylesEqual(
   const keys = Object.keys(previous) as (keyof React.CSSProperties)[];
   return (
     keys.length === Object.keys(next).length &&
-    keys.every((key) => previous[key] === next[key])
+    keys.every((key) => key in next && previous[key] === next[key])
   );
 }
 
@@ -270,6 +270,33 @@ function useEqualStyle<Style extends React.CSSProperties | undefined>(
   }
   setPrevious(style);
   return style;
+}
+
+// squareStyles is often rebuilt inline too (highlights, legal move dots).
+// Entries with equal styles keep their previous objects, so only squares
+// whose style changed re-render.
+function useEqualSquareStyles(squareStyles: ContextType['squareStyles']) {
+  const [previous, setPrevious] = useState(squareStyles);
+  const squares = Object.keys(squareStyles);
+  if (
+    previous === squareStyles ||
+    (squares.length === Object.keys(previous).length &&
+      squares.every((square) =>
+        stylesEqual(previous[square], squareStyles[square]),
+      ))
+  ) {
+    return previous;
+  }
+  const next = Object.fromEntries(
+    squares.map((square) => [
+      square,
+      stylesEqual(previous[square], squareStyles[square])
+        ? previous[square]
+        : squareStyles[square],
+    ]),
+  );
+  setPrevious(next);
+  return next;
 }
 
 function createCanDragPieceStore(predicate: ChessboardOptions['canDragPiece']) {
@@ -408,7 +435,7 @@ export function ChessboardProvider({
     // board and squares styles
     boardStyle: boardStyleOption,
     squareStyle: squareStyleOption = defaultSquareStyle,
-    squareStyles = emptySquareStyles,
+    squareStyles: squareStylesOption = emptySquareStyles,
     darkSquareStyle: darkSquareStyleOption = defaultDarkSquareStyle,
     lightSquareStyle: lightSquareStyleOption = defaultLightSquareStyle,
     dropSquareStyle: dropSquareStyleOption = defaultDropSquareStyle,
@@ -463,6 +490,7 @@ export function ChessboardProvider({
   const onSquareMouseUp = useLatestHandler(options?.onSquareMouseUp);
   const onSquareRightClick = useLatestHandler(options?.onSquareRightClick);
 
+  const squareStyles = useEqualSquareStyles(squareStylesOption);
   const squareStyle = useEqualStyle(squareStyleOption);
   const darkSquareStyle = useEqualStyle(darkSquareStyleOption);
   const lightSquareStyle = useEqualStyle(lightSquareStyleOption);

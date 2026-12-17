@@ -818,7 +818,7 @@ Record<
 
 **Standard use case:** Using custom piece designs or implementing different piece sets.
 
-A piece is drawn again when something on its square changes, when a board-wide option changes, or when you pass a different `pieces` object. Keep the object stable and make each function depend only on its props.
+A piece's image is drawn again when the piece moves to another square or when `pieces` holds a different function for its type. Make each function depend only on its props, and keep the object and its functions stable: a new object re-renders every square and piece, and a new function redraws every piece of its type.
 
 <Canvas of={PiecesStories.Pieces} />
 

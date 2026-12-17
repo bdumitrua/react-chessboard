@@ -1,4 +1,4 @@
-import { memo, use, useEffect, useState } from 'react';
+import { memo, use, useEffect, useMemo, useState } from 'react';
 
 import {
   ChessboardSettingsContext,
@@ -81,6 +81,13 @@ export const Piece = memo(function Piece({
   }, [moveTo]);
 
   const PieceSvg = pieces[pieceType];
+  // A new cursor or animation style changes only the wrapper. Keeping the same
+  // element skips the SVG render: S6 in the Render Counts story drew every
+  // piece image on every move only because drag permission flipped.
+  const pieceImage = useMemo(
+    () => <PieceSvg square={position} />,
+    [PieceSvg, position],
+  );
 
   return (
     <div
@@ -103,7 +110,7 @@ export const Piece = memo(function Piece({
         onPieceClick?.({ isSparePiece, piece: { pieceType }, square: position })
       }
     >
-      <PieceSvg square={position} />
+      {pieceImage}
     </div>
   );
 });

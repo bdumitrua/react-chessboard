@@ -37,7 +37,9 @@ type Point = { x: number; y: number };
 
 // One commit can render two squares or all of them, so squares and pieces
 // are counted on their own: a pass-through square renderer runs on every
-// square render and a wrapped piece set on every piece render.
+// square render and a wrapped piece set on every piece image render. A piece
+// keeps its image while only its cursor changes, so this counts images, not
+// Piece renders.
 const sample: { current: Measurement | null } = { current: null };
 
 // The renderer replaces the square content that shows squareStyles, so it
@@ -328,7 +330,7 @@ function RenderCountsBenchmark() {
             <th scope="col">Scenario</th>
             <th scope="col">Commits</th>
             <th scope="col">Square renders</th>
-            <th scope="col">Piece renders</th>
+            <th scope="col">Piece image renders</th>
             <th scope="col">Total actual duration (ms)</th>
           </tr>
         </thead>
