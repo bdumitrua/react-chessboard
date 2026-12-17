@@ -359,13 +359,14 @@ function pawnPromotesAtSquares(
     return false;
   }
 
+  // the rank can have more than one digit, e.g. a10
   const pawnSquareRowIndex = chessRowToRowIndex(
-    pawnSquare[1],
+    pawnSquare.match(/\d+$/)?.[0] ?? '',
     noOfRows,
     'black',
   );
   const promotionSquareRowIndex = chessRowToRowIndex(
-    promotionSquare[1],
+    promotionSquare.match(/\d+$/)?.[0] ?? '',
     noOfRows,
     'black',
   );
