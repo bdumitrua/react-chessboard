@@ -384,16 +384,19 @@ export function ChessboardProvider({
       const otherPiecesUpdates = { ...positionUpdates };
       delete otherPiecesUpdates[manuallyDroppedPieceAndSquare.sourceSquare];
       setPositionDifferences(otherPiecesUpdates);
+      // the next position may arrive before the timeout and cancel it
+      setWaitingForAnimationPosition(newPosition);
+      setManuallyDroppedPieceAndSquare(null);
 
       // animate the other pieces' movements
       const newTimeout = setTimeout(() => {
         setCurrentPosition(newPosition);
         setPositionDifferences({});
-        setManuallyDroppedPieceAndSquare(null);
+        setWaitingForAnimationPosition(null);
       }, animationDurationInMs);
 
       animationTimeoutRef.current = newTimeout;
-      return;
+      return () => clearTimeout(newTimeout);
     }
 
     // new position was a result of a manual drop
@@ -428,7 +431,7 @@ export function ChessboardProvider({
         }, animationDurationInMs);
 
         animationTimeoutRef.current = newTimeout;
-        return;
+        return () => clearTimeout(newTimeout);
       }
     }
 
