@@ -654,6 +654,8 @@ export function ChessboardProvider({
       // an animation cancelled by this position must not leave its moves behind
       setPositionDifferences(noPositionDifferences);
       setWaitingForAnimationPosition(null);
+      // the drop is applied, so a later animated move must not be treated as one
+      setManuallyDroppedPieceAndSquare(null);
       return;
     }
 
