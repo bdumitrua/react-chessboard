@@ -415,6 +415,13 @@ export type ChessboardOptions = {
 const emptySquareStyles: ContextType['squareStyles'] = {};
 const emptyArrows: Arrow[] = [];
 
+// Keeps the same empty object, so clearing nothing does not re-render the board.
+function noPositionDifferences(
+  previous: ReturnType<typeof getPositionUpdates>,
+) {
+  return Object.keys(previous).length > 0 ? {} : previous;
+}
+
 export function ChessboardProvider({
   children,
   options,
@@ -612,6 +619,9 @@ export function ChessboardProvider({
     // if no animation, just set the position
     if (!showAnimations) {
       setCurrentPosition(newPosition);
+      // an animation cancelled by this position must not leave its moves behind
+      setPositionDifferences(noPositionDifferences);
+      setWaitingForAnimationPosition(null);
       return;
     }
 
@@ -636,8 +646,11 @@ export function ChessboardProvider({
 
     // manually dropped piece caused multiple pieces to move (e.g. castling)
     if (manuallyDroppedPieceAndSquare && multiplePiecesMoved) {
-      // create a new position with just the dropped piece moved
-      const intermediatePosition = { ...currentPosition };
+      // create a new position with just the dropped piece moved, starting
+      // from the end of an animation that may still be running
+      const intermediatePosition = {
+        ...(currentWaitingForAnimationPosition ?? currentPosition),
+      };
       delete intermediatePosition[manuallyDroppedPieceAndSquare.sourceSquare];
       intermediatePosition[
         manuallyDroppedPieceAndSquare.targetSquare as string
@@ -650,22 +663,28 @@ export function ChessboardProvider({
       const otherPiecesUpdates = { ...positionUpdates };
       delete otherPiecesUpdates[manuallyDroppedPieceAndSquare.sourceSquare];
       setPositionDifferences(otherPiecesUpdates);
+      // a position that arrives before the animation ends starts from here
+      setWaitingForAnimationPosition(newPosition);
+      setManuallyDroppedPieceAndSquare(null);
 
       // animate the other pieces' movements
       const newTimeout = setTimeout(() => {
         setCurrentPosition(newPosition);
         setPositionDifferences({});
-        setManuallyDroppedPieceAndSquare(null);
+        setWaitingForAnimationPosition(null);
       }, animationDurationInMs);
 
       animationTimeoutRef.current = newTimeout;
-      return;
+      // a newer position must not be replaced by this one when the timeout fires
+      return () => clearTimeout(newTimeout);
     }
 
     // new position was a result of a manual drop
     if (manuallyDroppedPieceAndSquare) {
       // no animation needed, just set the position and reset the flag
       setCurrentPosition(newPosition);
+      // an animation cancelled by this position must not leave its moves behind
+      setPositionDifferences(noPositionDifferences);
       setManuallyDroppedPieceAndSquare(null);
       return;
     }
@@ -694,7 +713,8 @@ export function ChessboardProvider({
         }, animationDurationInMs);
 
         animationTimeoutRef.current = newTimeout;
-        return;
+        // a newer position must not be replaced by this one when the timeout fires
+        return () => clearTimeout(newTimeout);
       }
     }
 
