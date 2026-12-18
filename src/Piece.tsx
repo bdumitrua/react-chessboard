@@ -68,7 +68,9 @@ export const Piece = memo(function Piece({
           squareWidth
         }px, ${
           (boardOrientation === 'black' ? -1 : 1) *
-          (Number(sourceSquare[1]) - Number(targetSquare[1])) *
+          // the rank can have more than one digit, e.g. a10
+          (Number(sourceSquare.match(/\d+$/)?.[0]) -
+            Number(targetSquare.match(/\d+$/)?.[0])) *
           squareWidth
         }px)`,
         transition: `transform ${animationDurationInMs}ms`,
