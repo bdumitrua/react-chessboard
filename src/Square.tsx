@@ -28,7 +28,7 @@ export const Square = memo(function Square({
   isOver,
 }: SquareProps) {
   // track if we are drawing an arrow so that onSquareRightClick is not fired when we finish drawing an arrow
-  const [isDrawingArrow, setIsDrawingArrow] = useState(false);
+  const isDrawingArrow = useRef(false);
   const [isClickingOnMobile, setIsClickingOnMobile] = useState(false);
 
   const {
@@ -137,15 +137,18 @@ export const Square = memo(function Square({
       onContextMenu={(e) => {
         e.preventDefault();
 
-        if (!isDrawingArrow) {
+        if (!isDrawingArrow.current) {
           onSquareRightClick?.({
             piece: currentPosition[squareId] ?? null,
             square: squareId,
           });
         }
-        setIsDrawingArrow(false);
+        isDrawingArrow.current = false;
       }}
       onMouseDown={(e) => {
+        // macOS and Linux open the context menu on mousedown, before the
+        // mouseup that finishes an arrow, so a new press clears the flag
+        isDrawingArrow.current = false;
         if (e.button === 0) {
           clearArrows();
         }
@@ -167,7 +170,7 @@ export const Square = memo(function Square({
             newArrowStartSquare &&
             newArrowStartSquare !== squareId
           ) {
-            setIsDrawingArrow(true);
+            isDrawingArrow.current = true;
             drawArrow(squareId, {
               shiftKey: e.shiftKey,
               ctrlKey: e.ctrlKey,
