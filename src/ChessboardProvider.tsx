@@ -839,7 +839,10 @@ export function ChessboardProvider({
 
   const clearArrows = useCallback(() => {
     if (clearArrowsOnClick) {
-      setInternalArrows([]);
+      // a new empty array would report an arrows change when there were no arrows
+      setInternalArrows((prevArrows) =>
+        prevArrows.length > 0 ? [] : prevArrows,
+      );
       setNewArrowStartSquare(null);
       setNewArrowOverSquare(null);
     }
