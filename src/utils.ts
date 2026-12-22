@@ -360,12 +360,12 @@ function pawnPromotesAtSquares(
   }
 
   const pawnSquareRowIndex = chessRowToRowIndex(
-    pawnSquare[1],
+    pawnSquare.slice(1),
     noOfRows,
     'black',
   );
   const promotionSquareRowIndex = chessRowToRowIndex(
-    promotionSquare[1],
+    promotionSquare.slice(1),
     noOfRows,
     'black',
   );
