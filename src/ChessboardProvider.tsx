@@ -58,6 +58,28 @@ import { RightClickCancelSensor } from './RightClickCancelSensor.js';
 
 type Defined<T> = T extends undefined ? never : T;
 
+// Whether the position shows the manual drop as a played move.
+function isDropShown(
+  drop: { piece: string; sourceSquare: string; targetSquare: string },
+  position: PositionDataType,
+) {
+  const { piece, sourceSquare, targetSquare } = drop;
+
+  // dropped off the board
+  if (!targetSquare) {
+    return !position[sourceSquare];
+  }
+
+  // put back on its own square
+  if (targetSquare === sourceSquare) {
+    return false;
+  }
+
+  // the target may hold another piece: a promotion or a recapture
+  const hasLeftSource = position[sourceSquare]?.pieceType !== piece;
+  return hasLeftSource && position[targetSquare] !== undefined;
+}
+
 type ContextType = {
   // id
   id: Defined<ChessboardOptions['id']>;
@@ -518,18 +540,9 @@ export function ChessboardProvider({
 
     const multiplePiecesMoved = Object.keys(positionUpdates).length > 1;
 
-    // a drop counts only if this position shows it: its piece has left the
-    // source square for another square and a piece stands on the target
-    // square, or, for a drop off the board, the source square is empty
     const dropShown =
       manuallyDroppedPieceAndSquare !== null &&
-      (manuallyDroppedPieceAndSquare.targetSquare
-        ? manuallyDroppedPieceAndSquare.targetSquare !==
-            manuallyDroppedPieceAndSquare.sourceSquare &&
-          newPosition[manuallyDroppedPieceAndSquare.sourceSquare]?.pieceType !==
-            manuallyDroppedPieceAndSquare.piece &&
-          newPosition[manuallyDroppedPieceAndSquare.targetSquare] !== undefined
-        : !newPosition[manuallyDroppedPieceAndSquare.sourceSquare]);
+      isDropShown(manuallyDroppedPieceAndSquare, newPosition);
     if (manuallyDroppedPieceAndSquare && !dropShown) {
       setManuallyDroppedPieceAndSquare(null);
     }
