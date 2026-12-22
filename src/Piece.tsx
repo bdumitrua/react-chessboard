@@ -61,7 +61,7 @@ export const Piece = memo(function Piece({
       const targetSquare = moveTo;
 
       const squareWidth = document
-        .querySelector(`#${id}-square-${sourceSquare}`)
+        .getElementById(`${id}-square-${sourceSquare}`)
         ?.getBoundingClientRect().width;
 
       if (!squareWidth) {
@@ -75,7 +75,7 @@ export const Piece = memo(function Piece({
           squareWidth
         }px, ${
           (boardOrientation === 'black' ? -1 : 1) *
-          (Number(sourceSquare[1]) - Number(targetSquare[1])) *
+          (Number(sourceSquare.slice(1)) - Number(targetSquare.slice(1))) *
           squareWidth
         }px)`,
         transition: `transform ${animationDurationInMs}ms`,

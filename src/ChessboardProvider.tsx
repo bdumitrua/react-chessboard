@@ -460,6 +460,16 @@ export function ChessboardProvider({
   // unique id for dnd context, we need this to prevent hydration issues
   const dndId = `dnd-${id}`;
 
+  // an object position rebuilt with the same pieces, or a FEN string that
+  // differs only after its piece placement, is not a position change
+  const positionKey =
+    typeof position === 'string'
+      ? position.split(' ')[0]
+      : Object.keys(position)
+          .sort()
+          .map((square) => square + position[square]?.pieceType)
+          .join();
+
   // if the position changes, we need to recreate the pieces array
   useEffect(() => {
     const newPosition =
@@ -479,6 +489,13 @@ export function ChessboardProvider({
     // if no animation, just set the position
     if (!showAnimations) {
       setCurrentPosition(newPosition);
+      setManuallyDroppedPieceAndSquare(null);
+      // a cancelled animation must not leave its moves behind; an empty
+      // object is kept, so that the pieces do not re-render
+      setPositionDifferences((previous) =>
+        Object.keys(previous).length > 0 ? {} : previous,
+      );
+      setWaitingForAnimationPosition(null);
       return;
     }
 
@@ -501,10 +518,28 @@ export function ChessboardProvider({
 
     const multiplePiecesMoved = Object.keys(positionUpdates).length > 1;
 
+    // a drop counts only if this position shows it: its piece has left the
+    // source square for another square and a piece stands on the target
+    // square, or, for a drop off the board, the source square is empty
+    const dropShown =
+      manuallyDroppedPieceAndSquare !== null &&
+      (manuallyDroppedPieceAndSquare.targetSquare
+        ? manuallyDroppedPieceAndSquare.targetSquare !==
+            manuallyDroppedPieceAndSquare.sourceSquare &&
+          newPosition[manuallyDroppedPieceAndSquare.sourceSquare]?.pieceType !==
+            manuallyDroppedPieceAndSquare.piece &&
+          newPosition[manuallyDroppedPieceAndSquare.targetSquare] !== undefined
+        : !newPosition[manuallyDroppedPieceAndSquare.sourceSquare]);
+    if (manuallyDroppedPieceAndSquare && !dropShown) {
+      setManuallyDroppedPieceAndSquare(null);
+    }
+
     // manually dropped piece caused multiple pieces to move (e.g. castling)
-    if (manuallyDroppedPieceAndSquare && multiplePiecesMoved) {
+    if (dropShown && multiplePiecesMoved) {
       // create a new position with just the dropped piece moved
-      const intermediatePosition = { ...currentPosition };
+      const intermediatePosition = {
+        ...(currentWaitingForAnimationPosition ?? currentPosition),
+      };
       delete intermediatePosition[manuallyDroppedPieceAndSquare.sourceSquare];
       intermediatePosition[
         manuallyDroppedPieceAndSquare.targetSquare as string
@@ -517,22 +552,28 @@ export function ChessboardProvider({
       const otherPiecesUpdates = { ...positionUpdates };
       delete otherPiecesUpdates[manuallyDroppedPieceAndSquare.sourceSquare];
       setPositionDifferences(otherPiecesUpdates);
+      // the next position may arrive before the timeout and cancel it
+      setWaitingForAnimationPosition(newPosition);
+      setManuallyDroppedPieceAndSquare(null);
 
       // animate the other pieces' movements
       const newTimeout = setTimeout(() => {
         setCurrentPosition(newPosition);
         setPositionDifferences({});
-        setManuallyDroppedPieceAndSquare(null);
+        setWaitingForAnimationPosition(null);
       }, animationDurationInMs);
 
       animationTimeoutRef.current = newTimeout;
-      return;
+      return () => clearTimeout(newTimeout);
     }
 
     // new position was a result of a manual drop
-    if (manuallyDroppedPieceAndSquare) {
+    if (dropShown) {
       // no animation needed, just set the position and reset the flag
       setCurrentPosition(newPosition);
+      setPositionDifferences((previous) =>
+        Object.keys(previous).length > 0 ? {} : previous,
+      );
       setManuallyDroppedPieceAndSquare(null);
       return;
     }
@@ -561,7 +602,7 @@ export function ChessboardProvider({
         }, animationDurationInMs);
 
         animationTimeoutRef.current = newTimeout;
-        return;
+        return () => clearTimeout(newTimeout);
       }
     }
 
@@ -586,7 +627,7 @@ export function ChessboardProvider({
         clearTimeout(animationTimeoutRef.current);
       }
     };
-  }, [position]);
+  }, [positionKey]);
 
   // if the dimensions change, we need to recreate the pieces array
   useEffect(() => {
@@ -693,7 +734,7 @@ export function ChessboardProvider({
 
   const clearArrows = useCallback(() => {
     if (clearArrowsOnClick) {
-      setInternalArrows([]);
+      setInternalArrows((arrows) => (arrows.length > 0 ? [] : arrows));
       setNewArrowStartSquare(null);
       setNewArrowOverSquare(null);
     }
