@@ -303,7 +303,10 @@ function createCanDragPieceStore(predicate: ChessboardOptions['canDragPiece']) {
   const listeners = new Set<() => void>();
 
   return {
-    canDragPiece: (piece: PieceHandlerArgs) => predicate?.(piece) ?? true,
+    // The answer is a snapshot, so it must be a boolean: a function that returns
+    // a new object each time, such as a match() result, would re-render forever.
+    canDragPiece: (piece: PieceHandlerArgs) =>
+      predicate ? !!predicate(piece) : true,
     // Called after every provider render, even with the same function: the
     // predicate can read state that changed without a new function, such as
     // whose turn it is. Only pieces whose answer changed re-render.
