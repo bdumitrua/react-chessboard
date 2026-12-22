@@ -385,8 +385,24 @@ export function ChessboardProvider({
 
     const multiplePiecesMoved = Object.keys(positionUpdates).length > 1;
 
+    // a drop counts only if this position shows it: its piece has left the
+    // source square for another square and a piece stands on the target
+    // square, or, for a drop off the board, the source square is empty
+    const dropShown =
+      manuallyDroppedPieceAndSquare !== null &&
+      (manuallyDroppedPieceAndSquare.targetSquare
+        ? manuallyDroppedPieceAndSquare.targetSquare !==
+            manuallyDroppedPieceAndSquare.sourceSquare &&
+          newPosition[manuallyDroppedPieceAndSquare.sourceSquare]?.pieceType !==
+            manuallyDroppedPieceAndSquare.piece &&
+          newPosition[manuallyDroppedPieceAndSquare.targetSquare] !== undefined
+        : !newPosition[manuallyDroppedPieceAndSquare.sourceSquare]);
+    if (manuallyDroppedPieceAndSquare && !dropShown) {
+      setManuallyDroppedPieceAndSquare(null);
+    }
+
     // manually dropped piece caused multiple pieces to move (e.g. castling)
-    if (manuallyDroppedPieceAndSquare && multiplePiecesMoved) {
+    if (dropShown && multiplePiecesMoved) {
       // create a new position with just the dropped piece moved
       const intermediatePosition = {
         ...(currentWaitingForAnimationPosition ?? currentPosition),
@@ -419,7 +435,7 @@ export function ChessboardProvider({
     }
 
     // new position was a result of a manual drop
-    if (manuallyDroppedPieceAndSquare) {
+    if (dropShown) {
       // no animation needed, just set the position and reset the flag
       setCurrentPosition(newPosition);
       setPositionDifferences((previous) =>
