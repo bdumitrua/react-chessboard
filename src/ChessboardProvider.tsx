@@ -357,6 +357,12 @@ export function ChessboardProvider({
     if (!showAnimations) {
       setCurrentPosition(newPosition);
       setManuallyDroppedPieceAndSquare(null);
+      // a cancelled animation must not leave its moves behind; an empty
+      // object is kept, so that the pieces do not re-render
+      setPositionDifferences((previous) =>
+        Object.keys(previous).length > 0 ? {} : previous,
+      );
+      setWaitingForAnimationPosition(null);
       return;
     }
 
@@ -382,7 +388,9 @@ export function ChessboardProvider({
     // manually dropped piece caused multiple pieces to move (e.g. castling)
     if (manuallyDroppedPieceAndSquare && multiplePiecesMoved) {
       // create a new position with just the dropped piece moved
-      const intermediatePosition = { ...currentPosition };
+      const intermediatePosition = {
+        ...(currentWaitingForAnimationPosition ?? currentPosition),
+      };
       delete intermediatePosition[manuallyDroppedPieceAndSquare.sourceSquare];
       intermediatePosition[
         manuallyDroppedPieceAndSquare.targetSquare as string
@@ -395,22 +403,28 @@ export function ChessboardProvider({
       const otherPiecesUpdates = { ...positionUpdates };
       delete otherPiecesUpdates[manuallyDroppedPieceAndSquare.sourceSquare];
       setPositionDifferences(otherPiecesUpdates);
+      // the next position may arrive before the timeout and cancel it
+      setWaitingForAnimationPosition(newPosition);
+      setManuallyDroppedPieceAndSquare(null);
 
       // animate the other pieces' movements
       const newTimeout = setTimeout(() => {
         setCurrentPosition(newPosition);
         setPositionDifferences({});
-        setManuallyDroppedPieceAndSquare(null);
+        setWaitingForAnimationPosition(null);
       }, animationDurationInMs);
 
       animationTimeoutRef.current = newTimeout;
-      return;
+      return () => clearTimeout(newTimeout);
     }
 
     // new position was a result of a manual drop
     if (manuallyDroppedPieceAndSquare) {
       // no animation needed, just set the position and reset the flag
       setCurrentPosition(newPosition);
+      setPositionDifferences((previous) =>
+        Object.keys(previous).length > 0 ? {} : previous,
+      );
       setManuallyDroppedPieceAndSquare(null);
       return;
     }
@@ -439,7 +453,7 @@ export function ChessboardProvider({
         }, animationDurationInMs);
 
         animationTimeoutRef.current = newTimeout;
-        return;
+        return () => clearTimeout(newTimeout);
       }
     }
 
