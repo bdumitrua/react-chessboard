@@ -327,6 +327,16 @@ export function ChessboardProvider({
   // unique id for dnd context, we need this to prevent hydration issues
   const dndId = `dnd-${id}`;
 
+  // an object position rebuilt with the same pieces, or a FEN string that
+  // differs only after its piece placement, is not a position change
+  const positionKey =
+    typeof position === 'string'
+      ? position.split(' ')[0]
+      : Object.keys(position)
+          .sort()
+          .map((square) => square + position[square]?.pieceType)
+          .join();
+
   // if the position changes, we need to recreate the pieces array
   useEffect(() => {
     const newPosition =
@@ -454,7 +464,7 @@ export function ChessboardProvider({
         clearTimeout(animationTimeoutRef.current);
       }
     };
-  }, [position]);
+  }, [positionKey]);
 
   // if the dimensions change, we need to recreate the pieces array
   useEffect(() => {
